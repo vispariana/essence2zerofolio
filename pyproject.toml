@@ -5,5 +5,9 @@ description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
+    "google-genai>=3.11.1",
+    "matplotlib>=3.11.2",
+    "scikit-learn>=1.10.0",
+    "umap-learn>=0.6.0",
     "zerofolio>=0.1.1",
 ]
