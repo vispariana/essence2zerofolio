@@ -14,12 +14,12 @@ from essence_text import iter_instance_texts
 
 # --- Settings ---
 EMBED_MODEL = "gemini-embedding-2"  # Gemini Embedding 2, as in the paper
-OUTPUT_DIM = 3072  # embedding output dimensionality
+OUTPUT_DIM = 3072 // 1  # embedding output dimensionality
 SYSTEM_PROMPT = ""
-ESSENCE_PATH = Path("../EFE_project/data/models/CarSequencing/CarSequencing.essence")
-DATASET_PATH = Path("../EFE_project/data/datasets/CarSequencing.json")
+ESSENCE_PATH = Path("../EFE_project/data/models/SocialGolfers/SocialGolfers.essence")
+DATASET_PATH = Path("../EFE_project/data/datasets/SocialGolfers.json")
 K_NEIGHBOURS = 10
-METRIC = "manhattan"
+METRIC = "cosine"
 N_FOLDS = 10
 
 CACHE_ROOT = Path(__file__).parent / "cache" / "embeddings"

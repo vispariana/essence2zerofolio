@@ -18,28 +18,27 @@ This repo is a sub-project of `trans2feat2`. Read `../CLAUDE.md` first: it cover
   - `results.csv`: one summary row appended per run, for comparing runs that used different settings.
   - "Pooled" sums over all tested instances. "Fold mean" averages the per-fold scores, which is the convention of EFE's `par10scores.json`.
   - **EFE comparison** (`efe_comparison` in the JSON; `efe_best_*` and `rank_vs_efe` in `results.csv`; also printed as a ranked table). It compares this run's fold-mean gap with the EFE paper's test scores, which are stored in `EFE_project/data/predictions/<problem>/par10scores.json`. Those exist for CarSequencing, CoveringArray and SocialGolfers, but not for FLECC.
-    - Only fold means are comparable, because the per-fold `normalized` lists are not in fold order.
+    - The per-fold `normalized` lists (10 test gaps per method) are not in fold order. They are fine for distributions such as box plots, but not for fold-by-fold pairing.
+    - For fold-by-fold pairing, recompute from `<method dir>/test_predictions_fold_<k>`, as the sum over the fold of `time[inst][chosen_option]`, with the SBS taken by total time over the whole dataset. For CoveringArray `tanh_only` and SocialGolfers `kmeans_competitive` this matches the sorted `normalized` lists to within about 0.1%. EFE's values run slightly higher, probably because of extra selection overhead.
     - The fold means do reproduce from EFE's own prediction files with the same split and SBS. AutoFolio's include its selection overhead. fzn2feat's are higher than recomputed, presumably because they include feature-extraction cost.
     - CarSequencing's prediction files name `or-tools-1_06_chPrunedLevels.eprime`, which is not in the dataset, so its scores cannot be recomputed.
   - When the summary columns change, `results.csv` is rewritten with the merged header, so older rows get blank new columns.
   - A timeout is any time ≥ 3600, because some over-cutoff runs in the EFE data are stored unpenalised (for example 3650 s) instead of as 36000.
 - `USE_BATCH_API = True` submits the missing rows as one Gemini Batch API job (`client.batches.create_embeddings`, which is experimental in google-genai 3.11). While a job is pending, `batch_job.json` in the cache dir holds its name and row indices. A rerun resumes polling that job, even with the flag off, rather than paying for a second one.
+- `collect_runs.py` flattens every `cache/embeddings/**/results_*.json` into `runs.csv`, with one row per (run, fold) for all problems. Each row holds the config, the fold's scores (`fold_*`), the run-level summary repeated (`run_*`, `efe_*`) and `is_latest_for_config`, which flags the newest of several reruns that share a config. Rerun it after new `main.py` runs.
+- All three plot scripts take `--metric` (default `manhattan`) and write `<name>_<metric>.png`. They abort if two configs would share one box, because runs.csv holds Manhattan and cosine runs for the same dimensions and pooling them silently doubles the folds.
+- `README.md` is a short report that embeds `fold_boxplots_manhattan.png`. Update its numbers when the runs change, and commit the PNG so GitHub can render it.
+- `plot_gap_vs_dim.py` reads `runs.csv` and writes `gap_vs_dim.png`: fold-mean gap against embedding dimension, one panel per problem that has more than one dimension, with per-fold dots, EFE best and the SBS line. Folds above the y-range are drawn as ▲ markers on the top edge, labelled with their value. Set `MPLCONFIGDIR=$TMPDIR/mpl` in the sandbox.
+- `plot_fold_boxplots.py` reads `runs.csv` and writes `fold_boxplots.png`: one panel per problem, one box of per-fold gaps per dimension, a ◇ for the fold mean (also shown in the tick labels), the EFE-best goal line and the SBS line.
+  - A red first box shows the EFE best method's 10 per-fold gaps, taken from `par10scores.json`. `--no-efe-box` drops it.
+  - Out-of-range folds are drawn as ▲ markers, as above.
+  - The y-range fits the boxes and whiskers, the reference lines, and any mean up to twice that range. A mean beyond that, such as CoveringArray's 3.57, is drawn as a filled ◆ near the top edge.
+- `plot_paired_folds.py` writes `paired_folds.png`: a fold-by-fold dumbbell of EFE best against ZeroFolio on a log y-axis.
+  - It uses the dimension with ZeroFolio's lowest fold-mean gap, or `--dim`.
+  - EFE's per-fold gaps are recomputed in fold order from its prediction files, and the script prints how far they differ from `par10scores.json` (under 0.3%).
+  - `EFE_DIRS` maps the `par10scores.json` keys to prediction folders, for K-means and B-NN only.
+  - CarSequencing is skipped because its EFE folds cannot be recomputed.
 - `visualize.py <embeddings.npy>` projects embeddings to 2-D and saves one scatter panel per algorithm (`--algs pca tsne umap mds isomap spectral`). `--color best|solver|model|vbs|fold|none` reads labels from the dataset named in the `meta.json` next to the .npy, or from `--dataset`. By default it writes `viz_<algs>_<color>.png` next to the .npy. See `--help` for the metric, PCA pre-reduction, perplexity, neighbour count and sampling options. In the sandbox, set `NUMBA_CACHE_DIR=$TMPDIR/numba MPLCONFIGDIR=$TMPDIR/mpl`.
-- `README.md` is empty.
-
-## Local data (gitignored, not in the repo)
-
-`.gitignore` excludes `embeddings/`, `*.zip` and `zerofolio-supplement/`. These hold the ZeroFolio paper's supplement (Zenodo 10.5281/zenodo.21296905):
-
-- **`embeddings/<ASlib scenario>/s<seed>/*.npz`**: the paper's Gemini embeddings for 11 ASlib scenarios.
-  - Seeds: 42, 100 and 500 for every scenario. SAT12-ALL also has 200, 300, 400, 600, 700 and 800.
-  - One file per instance. The filename is the ASlib `instance_id` with `/` replaced by `__`, plus `.npz`.
-  - Keys: `embedding` (3072 float64), `instance_id`, `model` (`gemini-embedding-2-preview`), `strategy` (`zdk_line_shuffle`), `max_chars` (10000), `dim` and `text_len`.
-  - These are SAT, MaxSAT, CSP, ASP, QBF, MIP and graph instances. None are Essence.
-- **`zerofolio-supplement/`**: CSVs that reproduce every table in the paper. Its `README.md` explains which file is which.
-  - Headline numbers are the **mean over seeds**. The `A_perfold_*` files use seed 42 only.
-  - There are two PAR10 conventions. `main_results.csv` pools over instances. `A_perfold_summary.csv` and `D_hybrid_results.csv` average over folds.
-- **The extracted `zerofolio-supplement/` is incomplete.** Its README refers to `tool/` (`evaluate.py`, `serialize.py`, `embed.py`, `load_aslib.py`, `download_aslib.sh`, `examples/`), `LICENSE` and `requirements.txt`. These are only inside `supplement.zip`: unzip them if needed. The ASlib scenario data (runtimes, features, CV splits) is not downloaded. Get it with `tool/download_aslib.sh`.
 
 ## zerofolio library internals
 
